@@ -126,6 +126,27 @@ describe('App under dev reload', () => {
         }
     });
 
+    it('returns to Edit Colors on Esc from a restored color menu', async () => {
+        const settings = { ...DEFAULT_SETTINGS, lines: [[{ id: 'model', type: 'model' }]] };
+        writeDevReloadSnapshot(stateFile, {
+            settings,
+            originalSettings: settings,
+            screen: 'colors',
+            selectedLine: 0,
+            menuSelections: {},
+            itemsCursor: 0
+        });
+        const rendered = renderApp();
+        try {
+            await waitFor(() => {
+                expect(rendered.getFrame()).toContain('Configure Colors - Line 1');
+            });
+            await pressKey(rendered, KEYS.escape, 'Select Line to Edit Colors');
+        } finally {
+            rendered.cleanup();
+        }
+    });
+
     it('resumes where ctrl+r left off, and ctrl+r saves where it is now', async () => {
         const edited: Settings = {
             ...DEFAULT_SETTINGS,

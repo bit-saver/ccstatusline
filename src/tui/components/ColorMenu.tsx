@@ -46,6 +46,10 @@ export interface ColorMenuProps {
     settings: Settings;
     onUpdate: (widgets: WidgetItem[]) => void;
     onBack: () => void;
+    // The highlighted widget's index in widgets, not its number in the list, which leaves some out
+    initialSelectedIndex?: number;
+    onSelectedIndexChange?: (index: number) => void;
+    onSwitchToItems?: () => void;
 }
 
 // The keys for entering a color: hex at truecolor, and the 256-color grid from
@@ -78,7 +82,7 @@ interface PaletteSession {
     startIndex: number;
 }
 
-export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settings, onUpdate, onBack }) => {
+export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settings, onUpdate, onBack, initialSelectedIndex = 0, onSelectedIndexChange, onSwitchToItems }) => {
     const [showSeparators, setShowSeparators] = useState(false);
     const [hexInputMode, setHexInputMode] = useState(false);
     const [hexInput, setHexInput] = useState('');
@@ -102,7 +106,20 @@ export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settin
         // Include unknown widgets (they might support colors, we just don't know)
         return widgetInstance ? widgetInstance.supportsColors(widget) : true;
     });
-    const [highlightedItemId, setHighlightedItemId] = useState(colorableWidgets[0]?.id ?? null);
+    const [highlightedItemId, setHighlightedItemId] = useState(() => {
+        // For a widget that isn't listed: the next one that is, or the last
+        const startWidget = colorableWidgets.find(widget => widgets.indexOf(widget) >= initialSelectedIndex) ?? colorableWidgets.at(-1);
+        return startWidget?.id ?? null;
+    });
+    const highlightItem = (id: string | null) => {
+        setHighlightedItemId(id);
+        // Back isn't a widget, so moving there reports the one it was reached from
+        const widgetId = id === 'back' ? highlightedItemId : id;
+        const index = widgets.findIndex(widget => widget.id === widgetId);
+        if (index !== -1) {
+            onSelectedIndexChange?.(index);
+        }
+    };
     const [editingBackground, setEditingBackground] = useState(false);
 
     const applyPaletteColor = (session: PaletteSession, index: number) => {
@@ -115,6 +132,12 @@ export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settin
     const hasNoItems = colorableWidgets.length === 0;
     useInput((input, key) => {
         const shortcut = getPlainInput(input, key);
+        // Tab opens the line's items even when it has nothing to color
+        if (hasNoItems && key.tab && onSwitchToItems) {
+            onSwitchToItems();
+            return;
+        }
+
         // If no items, any key goes back
         if (hasNoItems) {
             onBack();
@@ -233,7 +256,9 @@ export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settin
         }
 
         // Normal keyboard handling when there are items
-        if (key.escape) {
+        if (key.tab) {
+            onSwitchToItems?.();
+        } else if (key.escape) {
             if (editingBackground) {
                 setEditingBackground(false);
             } else {
@@ -279,7 +304,7 @@ export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settin
                 // so the highlight moves to the first widget instead.
                 const highlightedWidget = colorableWidgets.find(widget => widget.id === highlightedItemId);
                 if (showSeparators && highlightedWidget?.type === 'separator') {
-                    setHighlightedItemId(colorableWidgets.find(widget => widget.type !== 'separator')?.id ?? null);
+                    highlightItem(colorableWidgets.find(widget => widget.type !== 'separator')?.id ?? null);
                 }
             }
         } else if (shortcut === 'f' || shortcut === 'F') {
@@ -392,7 +417,7 @@ export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settin
     menuItems.push({ label: '← Back', value: 'back' });
 
     const handleHighlight = (item: { value: string }) => {
-        setHighlightedItemId(item.value);
+        highlightItem(item.value);
     };
 
     // Get current color for highlighted item
@@ -617,7 +642,10 @@ export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settin
                         {getColorEntryKeys(settings.colorLevel)}
                         {!editingBackground && settings.colorLevel >= 2 ? ' (g)radient,' : ''}
                         {' '}
-                        (r)eset, (c)lear all, ESC to go back
+                        (r)eset, (c)lear all,
+                        {onSwitchToItems ? ' Tab edit items,' : ''}
+                        {' '}
+                        ESC to go back
                     </Text>
                     {!settings.powerline.enabled && !settings.defaultSeparator && (
                         <Text dimColor>

@@ -64,7 +64,7 @@ function createMockStdout(): CapturedWriteStream {
     });
 }
 
-function StatefulItemsEditor({ initialWidgets }: { initialWidgets: WidgetItem[] }) {
+function StatefulItemsEditor({ initialWidgets, onSwitchToColors }: { initialWidgets: WidgetItem[]; onSwitchToColors?: () => void }) {
     const [widgets, setWidgets] = useState(initialWidgets);
 
     return React.createElement(ItemsEditor, {
@@ -72,7 +72,8 @@ function StatefulItemsEditor({ initialWidgets }: { initialWidgets: WidgetItem[] 
         onUpdate: setWidgets,
         onBack: vi.fn(),
         lineNumber: 1,
-        settings: DEFAULT_SETTINGS
+        settings: DEFAULT_SETTINGS,
+        onSwitchToColors
     });
 }
 
@@ -1034,5 +1035,59 @@ describe('ItemsEditor', () => {
                 editor.cleanup();
             }
         });
+    });
+
+    it('leaves Tab to an open label editor instead of switching to colors', async () => {
+        const stdin = createMockStdin();
+        const stdout = createMockStdout();
+        const stderr = createMockStdout();
+        const onSwitchToColors = vi.fn();
+
+        const instance = render(
+            React.createElement(StatefulItemsEditor, {
+                initialWidgets: [{ id: '1', type: 'model', metadata: { label: 'M ' } }],
+                onSwitchToColors
+            }),
+            {
+                stdin,
+                stdout,
+                stderr,
+                debug: true,
+                exitOnCtrlC: false,
+                patchConsole: false
+            }
+        );
+
+        try {
+            await waitFor(() => {
+                expect(stripAnsi(stdout.getOutput())).toContain('1. Model (label: "M ")');
+            });
+            stdin.write('e');
+            await waitFor(() => {
+                expect(stripAnsi(stdout.getOutput())).toContain('(default: "Model: ")');
+            });
+
+            // In the label editor Tab clears the label and closes the editor
+            stdout.clearOutput();
+            stdin.write('\t');
+            await waitFor(() => {
+                const output = stripAnsi(stdout.getOutput());
+                expect(output).toContain('1. Model');
+                expect(output).not.toContain('(label:');
+            });
+            expect(onSwitchToColors).not.toHaveBeenCalled();
+
+            // Back in the list, Tab switches to colors
+            stdin.write('\t');
+            await waitFor(() => {
+                expect(onSwitchToColors).toHaveBeenCalledTimes(1);
+            });
+        } finally {
+            instance.unmount();
+            instance.cleanup();
+            stdin.destroy();
+            stdout.destroy();
+            stderr.destroy();
+        }
     });
 });

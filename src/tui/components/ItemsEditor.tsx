@@ -77,6 +77,7 @@ export interface ItemsEditorProps {
     onSelectedIndexChange?: (index: number) => void;
     lineNumber: number;
     settings: Settings;
+    onSwitchToColors?: () => void;
 }
 
 function isMergedIntoPreviousWidget(widgets: WidgetItem[], index: number): boolean {
@@ -125,7 +126,8 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
     initialSelectedIndex = 0,
     onSelectedIndexChange,
     lineNumber,
-    settings
+    settings,
+    onSwitchToColors
 }) => {
     const [selectedIndex, setSelectedIndex] = useState(() => Math.min(initialSelectedIndex, Math.max(0, widgets.length - 1)));
     const [moveMode, setMoveMode] = useState(false);
@@ -341,7 +343,8 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
             openWidgetPicker,
             getCustomKeybindsForWidget,
             setCustomEditorWidget,
-            getUniqueBackgroundColor
+            getUniqueBackgroundColor,
+            onSwitchToColors
         });
     });
 
@@ -439,6 +442,9 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
     }
     if (canExcludeAlign) {
         helpText += ', e(x)clude align';
+    }
+    if (onSwitchToColors) {
+        helpText += ', Tab edit colors';
     }
     helpText += ', ESC back';
 

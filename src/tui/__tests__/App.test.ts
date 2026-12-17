@@ -16,8 +16,10 @@ import {
 import {
     CURRENT_VERSION,
     DEFAULT_SETTINGS,
-    type InstallationMetadata
+    type InstallationMetadata,
+    type Settings
 } from '../../types/Settings';
+import type { WidgetItem } from '../../types/Widget';
 import * as claudeSettings from '../../utils/claude-settings';
 import {
     getColorAnsiCode,
@@ -621,6 +623,176 @@ describe('App live label preview', () => {
             await pressKey(rendered, '\t', 'Edit Line 2');
             expect(rendered.getFrame()).toContain('Model: Claude');
             expect(rendered.getFrame()).not.toContain('7d !Claude');
+        } finally {
+            rendered.cleanup();
+        }
+    });
+});
+
+describe('App Tab between a line\'s items and colors', () => {
+    let sandbox: AppSandbox;
+
+    beforeEach(() => {
+        sandbox = setUpAppSandbox();
+        vi.spyOn(claudeStatus, 'loadClaudeStatusLineState').mockResolvedValue({ existingStatusLine: null, refreshInterval: null });
+        vi.spyOn(claudeSettings, 'isInstalled').mockResolvedValue(false);
+    });
+
+    afterEach(() => {
+        sandbox.restore();
+    });
+
+    function writeLines(lines: WidgetItem[][], overrides: Partial<Settings> = {}) {
+        fs.writeFileSync(sandbox.settingsPath, JSON.stringify({ ...DEFAULT_SETTINGS, ...overrides, lines }));
+    }
+
+    async function waitForMainMenu(rendered: RenderedApp) {
+        await waitFor(() => {
+            expect(rendered.getFrame()).toContain('Main Menu');
+        });
+    }
+
+    it('opens the items editor at the first row for a line picked from Edit Colors', async () => {
+        writeLines([
+            [{ id: 'model-1', type: 'model' }, { id: 'version-1', type: 'version' }],
+            [{ id: 'model-2', type: 'model' }, { id: 'version-2', type: 'version' }]
+        ]);
+        const rendered = renderApp();
+
+        try {
+            await waitForMainMenu(rendered);
+            // Leave line 1's items editor on its second row
+            await pressKey(rendered, KEYS.enter, 'Select Line to Edit Items');
+            await pressKey(rendered, KEYS.enter, 'Edit Line 1');
+            await pressKey(rendered, KEYS.down, '▶  2. Version');
+            await pressKey(rendered, KEYS.escape, 'Select Line to Edit Items');
+            await pressKey(rendered, KEYS.escape, 'Main Menu');
+
+            // Pick line 2 from Edit Colors, then Tab to its items
+            await pressKey(rendered, KEYS.down, '▶  🎨 Edit Colors');
+            await pressKey(rendered, KEYS.enter, 'Select Line to Edit Colors');
+            await pressKey(rendered, KEYS.down, '▶  ☰ Line 2');
+            await pressKey(rendered, KEYS.enter, 'Configure Colors - Line 2');
+            expect(rendered.getFrame()).toContain('▶  1: Model');
+            await pressKey(rendered, '\t', 'Edit Line 2');
+
+            expect(rendered.getFrame()).toContain('▶  1. Model');
+            expect(rendered.getFrame()).not.toContain('▶  2. Version');
+        } finally {
+            rendered.cleanup();
+        }
+    });
+
+    it('goes back to Edit Items on Esc after tabbing from a line\'s items to its colors', async () => {
+        writeLines([[{ id: 'model', type: 'model' }]]);
+        const rendered = renderApp();
+
+        try {
+            await waitForMainMenu(rendered);
+            await pressKey(rendered, KEYS.enter, 'Select Line to Edit Items');
+            await pressKey(rendered, KEYS.enter, 'Edit Line 1');
+            await pressKey(rendered, '\t', 'Configure Colors - Line 1');
+            await pressKey(rendered, KEYS.escape, 'Select Line to Edit Items');
+        } finally {
+            rendered.cleanup();
+        }
+    });
+
+    it('goes back to Edit Colors on Esc after tabbing from a line\'s colors to its items', async () => {
+        writeLines([[{ id: 'model', type: 'model' }]]);
+        const rendered = renderApp();
+
+        try {
+            await waitForMainMenu(rendered);
+            await pressKey(rendered, KEYS.down, '▶  🎨 Edit Colors');
+            await pressKey(rendered, KEYS.enter, 'Select Line to Edit Colors');
+            await pressKey(rendered, KEYS.enter, 'Configure Colors - Line 1');
+            await pressKey(rendered, '\t', 'Edit Line 1');
+            await pressKey(rendered, KEYS.escape, 'Select Line to Edit Colors');
+
+            // A line opened from Edit Items afterwards goes back there again
+            await pressKey(rendered, KEYS.escape, 'Main Menu');
+            await pressKey(rendered, KEYS.up, '▶  📝 Edit Lines');
+            await pressKey(rendered, KEYS.enter, 'Select Line to Edit Items');
+            await pressKey(rendered, KEYS.enter, 'Edit Line 1');
+            await pressKey(rendered, KEYS.escape, 'Select Line to Edit Items');
+        } finally {
+            rendered.cleanup();
+        }
+    });
+
+    it('switches a line between its items and colors with Tab, keeping the items row', async () => {
+        writeLines([[{ id: 'model', type: 'model' }, { id: 'version', type: 'version' }]]);
+        const rendered = renderApp();
+
+        try {
+            await waitForMainMenu(rendered);
+            await pressKey(rendered, KEYS.enter, 'Select Line to Edit Items');
+            await pressKey(rendered, KEYS.enter, 'Edit Line 1');
+            expect(rendered.getFrame()).toContain('Tab edit colors');
+            await pressKey(rendered, KEYS.down, '▶  2. Version');
+            await pressKey(rendered, '\t', 'Configure Colors - Line 1');
+            expect(rendered.getFrame()).toContain('Tab edit items');
+            await pressKey(rendered, '\t', 'Edit Line 1');
+            expect(rendered.getFrame()).toContain('▶  2. Version');
+        } finally {
+            rendered.cleanup();
+        }
+    });
+
+    it('leaves Tab alone in the items editor while a Powerline theme manages colors', async () => {
+        writeLines([[{ id: 'model', type: 'model' }]], { powerline: { ...DEFAULT_SETTINGS.powerline, enabled: true, theme: 'minimal' } });
+        const rendered = renderApp();
+
+        try {
+            await waitForMainMenu(rendered);
+            await pressKey(rendered, KEYS.enter, 'Select Line to Edit Items');
+            await pressKey(rendered, KEYS.enter, 'Edit Line 1');
+            expect(rendered.getFrame()).not.toContain('Tab edit colors');
+
+            // Tab changes nothing on screen, so let Ink read it on its own
+            rendered.stdin.write('\t');
+            await letReactCatchUp();
+            expect(rendered.getFrame()).toContain('Edit Line 1');
+            expect(rendered.getFrame()).not.toContain('Configure Colors');
+        } finally {
+            rendered.cleanup();
+        }
+    });
+
+    it('keeps the highlighted widget when tabbing between a line\'s items and colors', async () => {
+        writeLines([[{ id: 'model', type: 'model' }, { id: 'version', type: 'version' }, { id: 'git-branch', type: 'git-branch' }]]);
+        const rendered = renderApp();
+
+        try {
+            await waitForMainMenu(rendered);
+            await pressKey(rendered, KEYS.enter, 'Select Line to Edit Items');
+            await pressKey(rendered, KEYS.enter, 'Edit Line 1');
+            await pressKey(rendered, KEYS.down, '▶  2. Version');
+            await pressKey(rendered, '\t', '▶  2: Version');
+            await pressKey(rendered, KEYS.down, '▶  3: Git Branch');
+            await pressKey(rendered, '\t', '▶  3. Git Branch');
+        } finally {
+            rendered.cleanup();
+        }
+    });
+
+    it('returns to a separator\'s row when tabbing to colors and straight back', async () => {
+        writeLines([[{ id: 'model', type: 'model' }, { id: 'separator', type: 'separator' }, { id: 'version', type: 'version' }]]);
+        const rendered = renderApp();
+
+        try {
+            await waitForMainMenu(rendered);
+            await pressKey(rendered, KEYS.enter, 'Select Line to Edit Items');
+            await pressKey(rendered, KEYS.enter, 'Edit Line 1');
+            await pressKey(rendered, KEYS.down, '▶  2. Separator');
+            await pressKey(rendered, '\t', '▶  2: Version');
+            await pressKey(rendered, '\t', '▶  2. Separator');
+
+            // Moving to Back first counts as having been on the widget above it
+            await pressKey(rendered, '\t', '▶  2: Version');
+            await pressKey(rendered, KEYS.down, '▶  ← Back');
+            await pressKey(rendered, '\t', '▶  3. Version');
         } finally {
             rendered.cleanup();
         }

@@ -560,6 +560,10 @@ export const App: React.FC = () => {
         setMenuSelections(prev => ({ ...prev, lines: index }));
     }, []);
     const [itemsCursor, setItemsCursor] = useState(restored?.itemsCursor ?? 0);
+    // Where Esc in a line's items or colors editor goes back to
+    const [lineEditorsReturnScreen, setLineEditorsReturnScreen] = useState<'lines' | 'colorLines'>(
+        restored?.screen === 'colors' ? 'colorLines' : 'lines'
+    );
     const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
     const [isClaudeInstalled, setIsClaudeInstalled] = useState(false);
     const [terminalWidth, setTerminalWidth] = useState(process.stdout.columns || 80);
@@ -1323,6 +1327,7 @@ export const App: React.FC = () => {
     const handleLineSelect = (lineIndex: number) => {
         setSelectedLine(lineIndex);
         setItemsCursor(0);
+        setLineEditorsReturnScreen('lines');
         setScreen('items');
     };
 
@@ -1416,10 +1421,13 @@ export const App: React.FC = () => {
                         onBack={() => {
                             // When going back to lines menu, preserve which line was selected
                             setMenuSelections(prev => ({ ...prev, lines: selectedLine }));
-                            setScreen('lines');
+                            setScreen(lineEditorsReturnScreen);
                         }}
                         lineNumber={selectedLine + 1}
                         settings={settings}
+                        onSwitchToColors={settings.powerline.enabled && settings.powerline.theme && settings.powerline.theme !== 'custom'
+                            ? undefined
+                            : () => { setScreen('colors'); }}
                     />
                 )}
                 {screen === 'colorLines' && (
@@ -1429,6 +1437,8 @@ export const App: React.FC = () => {
                         onSelect={(line) => {
                             setMenuSelections(prev => ({ ...prev, lines: line }));
                             setSelectedLine(line);
+                            setItemsCursor(0);
+                            setLineEditorsReturnScreen('colorLines');
                             setScreen('colors');
                         }}
                         onBack={() => {
@@ -1456,9 +1466,11 @@ export const App: React.FC = () => {
                             setSettings({ ...settings, lines: newLines });
                         }}
                         onBack={() => {
-                            // Go back to line selection for colors
-                            setScreen('colorLines');
+                            setScreen(lineEditorsReturnScreen);
                         }}
+                        initialSelectedIndex={itemsCursor}
+                        onSelectedIndexChange={setItemsCursor}
+                        onSwitchToItems={() => { setScreen('items'); }}
                     />
                 )}
                 {screen === 'terminalConfig' && (

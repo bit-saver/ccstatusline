@@ -881,6 +881,29 @@ describe('items-editor input handlers', () => {
         expect(customEditorState?.widget?.type).toBe('skills');
     });
 
+    it('switches to colors on Tab in normal mode', () => {
+        const onSwitchToColors = vi.fn();
+
+        handleNormalInputMode({
+            input: '',
+            key: { tab: true },
+            widgets: [{ id: '1', type: 'tokens-input' }],
+            selectedIndex: 0,
+            separatorChars: ['|'],
+            onBack: vi.fn(),
+            onUpdate: vi.fn(),
+            setSelectedIndex: vi.fn(),
+            setMoveMode: vi.fn(),
+            setShowClearConfirm: vi.fn(),
+            openWidgetPicker: vi.fn(),
+            getCustomKeybindsForWidget: (widgetImpl, widget) => widgetImpl.getCustomKeybinds ? widgetImpl.getCustomKeybinds(widget) : [],
+            setCustomEditorWidget: vi.fn(),
+            onSwitchToColors
+        });
+
+        expect(onSwitchToColors).toHaveBeenCalledTimes(1);
+    });
+
     describe('k shortcut - clone widget', () => {
         it('inserts clone after source and moves selection to clone', () => {
             const widgets: WidgetItem[] = [
